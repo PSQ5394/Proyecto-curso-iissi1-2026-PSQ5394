@@ -374,7 +374,9 @@ para garantizar que solo los empleados con permisos puedan dar de alta productos
 
 ### 5.1. Diagramas de clases UML
 
-<img width="1000" alt="Diagrama de clases UML" src="img/modelo_conceptual.png" />
+<img width="1000" alt="Diagrama de clases UML" src="modeladoConceptualUltimo.jpg" />
+
+Los datos específicos de los subtipos se completan con la información de requisitos: `Empleado` almacena salario y fecha de alta, y `Proveedor` almacena nombre de empresa y CIF.
 
 ### 5.2. Escenarios de prueba
 
@@ -423,6 +425,8 @@ PK: id. FK: empleadoId → Empleados(id). FK opcional: clienteId → Clientes(id
 LineasVenta(id, cantidad, precioUnitario, ventaId, productoId).
 PK: id. Clave alternativa: (ventaId, productoId). FKs: ventaId → Ventas(id) y productoId → Productos(id).
 
+Para el desglose de R.F.09 se considera que `precioUnitario` incluye el IVA. La base imponible se obtiene dividiendo el importe de la línea entre `1 + IVA/100`, y el IVA como diferencia entre el importe total y la base imponible.
+
 Compras(id, fechaHora, empleadoId, proveedorId).
 PK: id. FKs: empleadoId → Empleados(id) y proveedorId → Proveedores(id).
 
@@ -439,6 +443,8 @@ PK: id. FK: productoId → Productos(id).
 
 AlertasStock(id, productoId, stockDetectado, fecha).
 PK: id. FK: productoId → Productos(id).
+
+El atributo `categoria` del modelo conceptual se representa mediante la relación `Categorias`, que centraliza los nombres de las categorías. Los importes derivados, como el total de una venta y el beneficio unitario, se calculan mediante funciones y no se almacenan como datos redundantes.
 
 Las relaciones están diseñadas en tercera forma normal.
 
@@ -462,7 +468,7 @@ La matriz relaciona los elementos del modelo conceptual con las tablas, consulta
 |:--|:--|:--|:--|
 | Usuario y jerarquía Usuario–Empleado/Cliente/Proveedor | `Usuarios`, `Empleados`, `Clientes`, `Proveedores` | `P_AltaEmpleado` | FKs `fk_empleados_usuario`, `fk_clientes_usuario`, `fk_proveedores_usuario`; triggers de R.N.01 y R.N.12; salario almacenado solo en `Empleados` (R.N.02) |
 | Categoría y Producto | `Categorias`, `Productos` | `V_ProductosStockBajo`, `V_BeneficioProductos`; consultas de búsqueda de productos | FK `fk_productos_categoria`; checks de R.N.04, R.N.05, IVA y stocks; triggers de precio e historial |
-| Venta, asociación con Empleado y asociación opcional con Cliente | `Ventas` | `V_ImporteVentas`; consulta de ventas por cliente; `P_RegistrarVenta`; `F_CalcularTotalVenta` | FKs `fk_ventas_empleado` y `fk_ventas_cliente`; esta última admite `NULL` para ventas anónimas (R.N.10 y R.N.11) |
+| Venta, asociación con Empleado y asociación opcional con Cliente | `Ventas` | `V_ImporteVentas`, `V_TicketsDesgloseIVA`; consultas de ventas por cliente; `P_RegistrarVenta`; `F_CalcularTotalVenta` | FKs `fk_ventas_empleado` y `fk_ventas_cliente`; esta última admite `NULL` para ventas anónimas (R.N.10 y R.N.11) |
 | Asociación Venta–LíneaVenta y Producto–LíneaVenta | `LineasVenta` | Detalle de líneas de un ticket | FKs `fk_lineaventa_venta`, `fk_lineaventa_producto`; `uq_lineaventa`; check de cantidad y trigger de validación y descuento de stock (R.N.07 y R.N.08; R.F.03) |
 | Compra, asociación con Empleado y asociación con Proveedor | `Compras` | Consulta de compras por proveedor | FKs `fk_compras_empleado`, `fk_compras_proveedor` (R.N.10) |
 | Asociación Compra–LíneaCompra y Producto–LíneaCompra | `LineasCompra` | Consulta de coste de compras; `F_CalcularBeneficioUnitario` | FKs `fk_lineacompra_compra`, `fk_lineacompra_producto`; `uq_lineacompra`; check de cantidad y precio; trigger de R.N.09 y trigger que suma el stock (R.F.02) |
@@ -493,15 +499,27 @@ La matriz relaciona los elementos del modelo conceptual con las tablas, consulta
 |:--|:--|
 | R.F.01. Gestión del catálogo | Tabla `Productos`, tabla `Categorias` y restricciones de producto. |
 | R.F.02. Registro de compras | `Compras`, `LineasCompra` y `tr_lineacompra_sumar_stock_ai`. |
-| R.F.03. Registro de ventas | `Ventas`, `LineasVenta`, `P_RegistrarVenta` y triggers de validación y descuento de stock. El procedimiento actual registra un producto por llamada. |
+| R.F.03. Registro de ventas | `Ventas`, `LineasVenta`, `P_RegistrarVenta` y triggers de validación y descuento de stock. El procedimiento recibe las líneas de la venta en un JSON y registra todas en una única transacción. |
 | R.F.04. Mermas y ajustes | `MovimientosInventario`, `P_RegistrarMerma` y triggers de validación y descuento de stock. |
 | R.F.05. Productos con stock bajo | `V_ProductosStockBajo`, `AlertasStock` y `P_ListaReposicion`, que utiliza un cursor. |
-| R.F.06. Consultas de ventas y compras | Consultas de ejemplo en `3.scripts_cursores_consultas.sql`; los identificadores de cliente y proveedor están fijados a `1` y no se parametrizan filtros por fecha o empleado. |
+| R.F.06. Consultas de ventas y compras | Consultas de ejemplo parametrizables mediante variables de sesión para cliente/proveedor, empleado y fechas en `src/3.scripts_cursores_consultas.sql`. |
 | R.F.07. Importe y beneficio | `F_CalcularTotalVenta`, `F_CalcularBeneficioUnitario`, `V_ImporteVentas` y `V_BeneficioProductos`. |
 | R.F.08. Clasificación y búsqueda | Consultas de ejemplo por categoría, productos perecederos y nombre. |
-| R.F.09. Ticket con desglose de IVA | Consulta de detalle de líneas de una venta, mostrando cantidad, precio unitario, porcentaje de IVA e importe de línea. |
+| R.F.09. Ticket con desglose de IVA | `V_TicketsDesgloseIVA` y consulta del ticket, con base imponible, porcentaje e importe de IVA, total por tipo impositivo y total de la venta. |
 | R.F.10. Actualización del precio | `P_ActualizarPrecioProducto`, `HistorialPrecios` y `tr_producto_auditoria_alerta_au`. |
 | R.F.11. Alta de usuarios y empleados | `P_AltaEmpleado` inserta el usuario y el empleado en una transacción. No hay procedimientos equivalentes para dar de alta clientes o proveedores. |
+
+## 9. Scripts
+
+Los scripts de creación y poblado se encuentran en `src/` y se ejecutan en este orden:
+
+1. [Creación de tablas y restricciones](src/1.scripts_tablas_restricciones.sql)
+2. [Creación de funciones y procedimientos](src/2.scripts_funciones_procedimientos.sql)
+3. [Cursores, vistas y consultas](src/3.scripts_cursores_consultas.sql)
+4. [Creación de triggers](src/4.scripts_triggers.sql)
+5. [Inserción de datos de prueba](src/5.script_poblado_tablas.sql)
+
+Los ficheros [pruebas negativas](src/pruebas_negativas.sql) y [pruebas de procedimientos](src/pruebas_procedimientos.sql) son auxiliares y se ejecutan sentencia por sentencia, ya que algunas operaciones deben producir errores.
 
 
 

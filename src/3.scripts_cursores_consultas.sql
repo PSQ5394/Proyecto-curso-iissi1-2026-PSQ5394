@@ -42,7 +42,38 @@ SELECT
 FROM Productos p
 JOIN Categorias c ON p.categoriaId = c.id;
 
-DROP VIEW IF EXISTS V_TicketsDesgloseIVA;
+-- R.F.09. Se considera que precioUnitario incluye el IVA.
+CREATE OR REPLACE VIEW V_TicketsDesgloseIVA AS
+SELECT porTipo.ventaId,
+       porTipo.porcentajeIVA,
+       porTipo.baseImponible,
+       porTipo.importeIVA,
+       porTipo.totalConIVA,
+       total.totalTicketConIVA
+FROM (
+    SELECT lv.ventaId,
+           p.IVA AS porcentajeIVA,
+           ROUND(SUM(ROUND(
+               lv.cantidad * lv.precioUnitario / (1 + p.IVA / 100), 2
+           )), 2) AS baseImponible,
+           ROUND(
+               SUM(ROUND(lv.cantidad * lv.precioUnitario, 2))
+               - SUM(ROUND(
+                   lv.cantidad * lv.precioUnitario / (1 + p.IVA / 100), 2
+               )),
+               2
+           ) AS importeIVA,
+           ROUND(SUM(ROUND(lv.cantidad * lv.precioUnitario, 2)), 2) AS totalConIVA
+    FROM LineasVenta lv
+    JOIN Productos p ON p.id = lv.productoId
+    GROUP BY lv.ventaId, p.IVA
+) porTipo
+JOIN (
+    SELECT ventaId,
+           ROUND(SUM(ROUND(cantidad * precioUnitario, 2)), 2) AS totalTicketConIVA
+    FROM LineasVenta
+    GROUP BY ventaId
+) total ON total.ventaId = porTipo.ventaId;
 
 -- R.F.05
 SELECT * FROM V_ProductosStockBajo;
@@ -54,6 +85,12 @@ SELECT * FROM V_ImporteVentas ORDER BY fechaHora DESC;
 SELECT * FROM V_BeneficioProductos ORDER BY beneficioUnitario DESC;
 
 -- R.F.06
+-- Asigna NULL a un filtro para ignorarlo.
+SET @clienteId = 1;
+SET @empleadoId = NULL;
+SET @fechaDesde = NULL;
+SET @fechaHasta = NULL;
+
 SELECT v.id AS ventaId,
        v.fechaHora,
        CONCAT(ue.nombre, ' ', ue.apellidos) AS cajero,
@@ -61,10 +98,19 @@ SELECT v.id AS ventaId,
 FROM Ventas v
 JOIN Empleados e ON v.empleadoId = e.id
 JOIN Usuarios ue ON e.usuarioId = ue.id
-WHERE v.clienteId = 1
+WHERE (@clienteId IS NULL OR v.clienteId = @clienteId)
+  AND (@empleadoId IS NULL OR v.empleadoId = @empleadoId)
+  AND (@fechaDesde IS NULL OR v.fechaHora >= @fechaDesde)
+  AND (@fechaHasta IS NULL OR v.fechaHora < DATE_ADD(@fechaHasta, INTERVAL 1 DAY))
 ORDER BY v.fechaHora DESC;
 
 -- R.F.06
+-- Asigna NULL a un filtro para ignorarlo.
+SET @proveedorId = 1;
+SET @empleadoId = NULL;
+SET @fechaDesde = NULL;
+SET @fechaHasta = NULL;
+
 SELECT co.id AS compraId,
        co.fechaHora,
        pr.nombreEmpresa AS proveedor,
@@ -75,7 +121,10 @@ JOIN Proveedores pr ON co.proveedorId = pr.id
 JOIN Empleados e ON co.empleadoId = e.id
 JOIN Usuarios ue ON e.usuarioId = ue.id
 JOIN LineasCompra lc ON co.id = lc.compraId
-WHERE co.proveedorId = 1
+WHERE (@proveedorId IS NULL OR co.proveedorId = @proveedorId)
+  AND (@empleadoId IS NULL OR co.empleadoId = @empleadoId)
+  AND (@fechaDesde IS NULL OR co.fechaHora >= @fechaDesde)
+  AND (@fechaHasta IS NULL OR co.fechaHora < DATE_ADD(@fechaHasta, INTERVAL 1 DAY))
 GROUP BY co.id, co.fechaHora, pr.nombreEmpresa, empleadoReceptor
 ORDER BY co.fechaHora DESC;
 
@@ -94,14 +143,15 @@ JOIN Categorias c ON p.categoriaId = c.id
 WHERE p.nombre LIKE '%leche%';
 
 -- R.F.09
-SELECT p.nombre AS producto,
-       lv.cantidad,
-       lv.precioUnitario,
-       p.IVA,
-       ROUND(lv.cantidad * lv.precioUnitario, 2) AS totalLinea
-FROM LineasVenta lv
-JOIN Productos p ON lv.productoId = p.id
-WHERE lv.ventaId = 1;
+SELECT ventaId,
+       porcentajeIVA,
+       baseImponible,
+       importeIVA,
+       totalConIVA,
+       totalTicketConIVA
+FROM V_TicketsDesgloseIVA
+WHERE ventaId = 1
+ORDER BY porcentajeIVA;
 
 -- R.F.04
 SELECT
