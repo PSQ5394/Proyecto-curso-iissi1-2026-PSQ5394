@@ -395,39 +395,113 @@ Se intenta registrar una venta asociada al proveedor pr1 en lugar de a un client
 
 <img width="1100" alt="Matriz de trazabilidad" src="img/matriz_trazabilidad.png" />
 
-
 ## 7. Modelo relacional en 3FN
 
-- Relaciones obtenidas al aplicar la transformación del modelo conceptual.
+El modelo relacional se ha obtenido transformando las clases y asociaciones del modelo conceptual. Las claves ajenas representan las asociaciones entre tablas. Las claves alternativas se indican como UNIQUE.
+
+Usuarios(id, nombre, apellidos, fechaNacimiento, telefono, email, contrasena).
+PK: id. Clave alternativa: email.
+
+Empleados(id, salario, fechaAlta, usuarioId).
+PK: id. Clave alternativa: usuarioId. FK: usuarioId → Usuarios(id).
+
+Clientes(id, usuarioId).
+PK: id. Clave alternativa: usuarioId. FK: usuarioId → Usuarios(id).
+
+Proveedores(id, nombreEmpresa, cif, usuarioId).
+PK: id. Claves alternativas: cif y usuarioId. FK: usuarioId → Usuarios(id).
+
+Categorias(id, nombre).
+PK: id. Clave alternativa: nombre.
+
+Productos(id, codigoBarras, nombre, precio, IVA, stockMinimo, stockActual, perecedero, tipoVenta, categoriaId).
+PK: id. Clave alternativa: codigoBarras. FK: categoriaId → Categorias(id).
+
+Ventas(id, fechaHora, empleadoId, clienteId).
+PK: id. FK: empleadoId → Empleados(id). FK opcional: clienteId → Clientes(id), que puede ser NULL cuando la venta es anónima.
+
+LineasVenta(id, cantidad, precioUnitario, ventaId, productoId).
+PK: id. Clave alternativa: (ventaId, productoId). FKs: ventaId → Ventas(id) y productoId → Productos(id).
+
+Compras(id, fechaHora, empleadoId, proveedorId).
+PK: id. FKs: empleadoId → Empleados(id) y proveedorId → Proveedores(id).
+
+LineasCompra(id, cantidad, precioCoste, compraId, productoId).
+PK: id. Clave alternativa: (compraId, productoId). FKs: compraId → Compras(id) y productoId → Productos(id).
+
+MovimientosInventario(id, fecha, tipo, cantidad, motivo, empleadoId, productoId).
+PK: id. FKs: empleadoId → Empleados(id) y productoId → Productos(id).
+
+Las dos relaciones siguientes son auxiliares y se utilizan para guardar información generada por los triggers:
+
+HistorialPrecios(id, productoId, precioAnterior, precioNuevo, fecha).
+PK: id. FK: productoId → Productos(id).
+
+AlertasStock(id, productoId, stockDetectado, fecha).
+PK: id. FK: productoId → Productos(id).
+
+Las relaciones están diseñadas en tercera forma normal.
 
 ### 7.1.  Justificación de la estrategia de transformación de jerarquías
 
-- si se identificaron jerarquías en el MC.
+La jerarquía de Usuario se ha transformado mediante una tabla para la superclase y una tabla para cada subtipo. Los datos comunes se guardan en Usuarios, mientras que los datos específicos se almacenan en Empleados, Clientes o Proveedores.
 
+Cada tabla de subtipo tiene su propia clave primaria (id) y un atributo usuarioId único que referencia a Usuarios(id). Así, cada registro de un subtipo corresponde a un único usuario y un usuario no puede aparecer más de una vez en la misma tabla de subtipo.
 
-### 8. Matriz de trazabilidad MC/SQL (opcional):
+La jerarquía es solapada: una misma persona puede ser, por ejemplo, cliente y empleado. La regla de negocio R.N.01 impide que una persona sea empleado y proveedor simultáneamente; esta incompatibilidad se comprueba mediante triggers.
 
-- Restricciones sobre el MC / Elementos del modelo tecnológico (SQL) (Triggers, checks, etc.)
-- Incluir Reglas de negocio — Constraints/Triggers en las matrices de trazabilidad para el entregable 3
+El modelo conceptual considera que la jerarquía es completa, es decir, que todo usuario debe pertenecer al menos a un subtipo. El esquema SQL actual no garantiza por sí solo esta condición si se inserta directamente en Usuarios. El procedimiento P_AltaEmpleado crea conjuntamente el usuario y el empleado, pero para garantizar la totalidad también habría que controlar de la misma manera las altas de clientes y proveedores, o modificar la restricción del modelo conceptual.
 
-|       | EntidadX   | AsociaciónX  | RestricciónX  | Entidad2 ...   | 
-|:-------|:-------|:-------|:-------|:-------|
-| TABLA-1 |        |        |        |        |
-| TABLA-2 |        |        |        |        |
-| TABLA-3 |        |        |        |        |
-| TABLA-4 |        |        |        |        |
-| TRIG-1 |        |        |        |        |
-| TRIG-2 | X      | X      |        | X      |
-| TRIG-3 |        | X      |        | X      |
-| TRIG-4 |        |        | X      |        |
-| CONST-1 |        |        |        |        |
-| CONST-2 | X      | X      |        | X      |
-| CONST-3 |        | X      |        | X      |
-| CONST-4 |        |        | X      |        |
+### 8. Matriz de trazabilidad MC/SQL:
 
-Se consideran todo tipo de constraints declarativas (aquellas definidas durante el CREATE TABLE).
--- fin entregable 3 --
+La matriz relaciona los elementos del modelo conceptual con las tablas, consultas, rutinas y restricciones del modelo SQL. Se consideran también las restricciones declarativas definidas en `CREATE TABLE`.
 
-## Referencias
+#### 8.1. Elementos del modelo conceptual y su implementación SQL
+
+| Elemento del modelo conceptual | Tablas SQL | Consultas, vistas o rutinas | Restricciones y triggers relacionados |
+|:--|:--|:--|:--|
+| Usuario y jerarquía Usuario–Empleado/Cliente/Proveedor | `Usuarios`, `Empleados`, `Clientes`, `Proveedores` | `P_AltaEmpleado` | FKs `fk_empleados_usuario`, `fk_clientes_usuario`, `fk_proveedores_usuario`; triggers de R.N.01 y R.N.12; salario almacenado solo en `Empleados` (R.N.02) |
+| Categoría y Producto | `Categorias`, `Productos` | `V_ProductosStockBajo`, `V_BeneficioProductos`; consultas de búsqueda de productos | FK `fk_productos_categoria`; checks de R.N.04, R.N.05, IVA y stocks; triggers de precio e historial |
+| Venta, asociación con Empleado y asociación opcional con Cliente | `Ventas` | `V_ImporteVentas`; consulta de ventas por cliente; `P_RegistrarVenta`; `F_CalcularTotalVenta` | FKs `fk_ventas_empleado` y `fk_ventas_cliente`; esta última admite `NULL` para ventas anónimas (R.N.10 y R.N.11) |
+| Asociación Venta–LíneaVenta y Producto–LíneaVenta | `LineasVenta` | Detalle de líneas de un ticket | FKs `fk_lineaventa_venta`, `fk_lineaventa_producto`; `uq_lineaventa`; check de cantidad y trigger de validación y descuento de stock (R.N.07 y R.N.08; R.F.03) |
+| Compra, asociación con Empleado y asociación con Proveedor | `Compras` | Consulta de compras por proveedor | FKs `fk_compras_empleado`, `fk_compras_proveedor` (R.N.10) |
+| Asociación Compra–LíneaCompra y Producto–LíneaCompra | `LineasCompra` | Consulta de coste de compras; `F_CalcularBeneficioUnitario` | FKs `fk_lineacompra_compra`, `fk_lineacompra_producto`; `uq_lineacompra`; check de cantidad y precio; trigger de R.N.09 y trigger que suma el stock (R.F.02) |
+| Movimiento de inventario y asociaciones con Empleado y Producto | `MovimientosInventario` | Consulta del historial de movimientos; `P_RegistrarMerma` | FKs `fk_movimientos_empleado`, `fk_movimientos_producto`; check de cantidad; triggers que validan stock y descuentan la cantidad (R.N.06, R.N.08 y R.N.10; R.F.04) |
+| Historial de precios (tabla auxiliar) | `HistorialPrecios` | Se consulta por producto | FK `fk_historial_producto`; `tr_producto_auditoria_alerta_au` registra cambios de precio (R.F.10) |
+| Alertas de stock (tabla auxiliar) | `AlertasStock` | `V_ProductosStockBajo`; `P_ListaReposicion` | FK `fk_alertas_producto`; `tr_producto_auditoria_alerta_au` registra el cruce del umbral de stock (R.F.05) |
+
+#### 8.2. Reglas de negocio y elementos SQL que las implementan
+
+| Regla de negocio | Implementación SQL |
+|:--|:--|
+| R.N.01. Incompatibilidad Empleado–Proveedor | `tr_empleado_no_proveedor_bi`, `tr_empleado_no_proveedor_bu`, `tr_proveedor_no_empleado_bi` y `tr_proveedor_no_empleado_bu`. |
+| R.N.02. Salario solo si es empleado | El atributo `salario` solo existe en `Empleados`; `ck_empleados_salario` exige además un valor mayor que cero. |
+| R.N.03. Longitud de contraseña | `rn03_contrasena`, `CHECK` de `Usuarios`. |
+| R.N.04. Código de barras mínimo e inmutable | `rn04_codigo_longitud`, `CHECK` de `Productos`, y `tr_producto_validar_bu` para impedir su modificación. |
+| R.N.05. Precio unitario mayor que cero | `rn05_precio_venta`, `rn05_precio_lineaventa` y `rn05_precio_coste`. |
+| R.N.06. Cantidad de movimiento mayor que cero | `rn06_cantidad_movimiento`, `CHECK` de `MovimientosInventario`. |
+| R.N.07. Cantidad de venta válida y unidades enteras | `rn07_cantidad`, `CHECK` de `LineasVenta`, y `tr_lineaventa_validar_bi`, que exige cantidades enteras para productos `UNIDAD`. |
+| R.N.08. No vender ni mermar más stock del disponible | `rn08_stock_no_negativo` y los triggers `tr_lineaventa_validar_bi` y `tr_movimiento_validar_bi`; los triggers posteriores descuentan las cantidades aceptadas. |
+| R.N.09. Precio de venta superior al coste | `tr_lineacompra_validar_bi` comprueba el coste de cada compra; `tr_producto_validar_bu` comprueba el precio al modificar el producto. |
+| R.N.10. Operaciones internas registradas por empleados | Las FKs de `Ventas`, `Compras` y `MovimientosInventario` apuntan a `Empleados`. |
+| R.N.11. Venta asociada solo a clientes | `fk_ventas_cliente` referencia `Clientes(id)` y permite `NULL` cuando el cliente no se identifica. |
+| R.N.12. Contratación a partir de los 16 años | `tr_empleado_no_proveedor_bi` y `tr_empleado_no_proveedor_bu` comprueban la edad en la fecha de alta. |
+
+#### 8.3. Requisitos funcionales y consultas o rutinas SQL
+
+| Requisito funcional | Elementos SQL relacionados |
+|:--|:--|
+| R.F.01. Gestión del catálogo | Tabla `Productos`, tabla `Categorias` y restricciones de producto. |
+| R.F.02. Registro de compras | `Compras`, `LineasCompra` y `tr_lineacompra_sumar_stock_ai`. |
+| R.F.03. Registro de ventas | `Ventas`, `LineasVenta`, `P_RegistrarVenta` y triggers de validación y descuento de stock. El procedimiento actual registra un producto por llamada. |
+| R.F.04. Mermas y ajustes | `MovimientosInventario`, `P_RegistrarMerma` y triggers de validación y descuento de stock. |
+| R.F.05. Productos con stock bajo | `V_ProductosStockBajo`, `AlertasStock` y `P_ListaReposicion`, que utiliza un cursor. |
+| R.F.06. Consultas de ventas y compras | Consultas de ejemplo en `3.scripts_cursores_consultas.sql`; los identificadores de cliente y proveedor están fijados a `1` y no se parametrizan filtros por fecha o empleado. |
+| R.F.07. Importe y beneficio | `F_CalcularTotalVenta`, `F_CalcularBeneficioUnitario`, `V_ImporteVentas` y `V_BeneficioProductos`. |
+| R.F.08. Clasificación y búsqueda | Consultas de ejemplo por categoría, productos perecederos y nombre. |
+| R.F.09. Ticket con desglose de IVA | Consulta de detalle de líneas de una venta, mostrando cantidad, precio unitario, porcentaje de IVA e importe de línea. |
+| R.F.10. Actualización del precio | `P_ActualizarPrecioProducto`, `HistorialPrecios` y `tr_producto_auditoria_alerta_au`. |
+| R.F.11. Alta de usuarios y empleados | `P_AltaEmpleado` inserta el usuario y el empleado en una transacción. No hay procedimientos equivalentes para dar de alta clientes o proveedores. |
+
 
 
