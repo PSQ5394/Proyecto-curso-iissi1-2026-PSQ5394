@@ -520,6 +520,3 @@ Los scripts de creación y poblado se encuentran en `src/` y se ejecutan en este
 5. [Inserción de datos de prueba](src/5.script_poblado_tablas.sql)
 
 Los ficheros [pruebas negativas](src/pruebas_negativas.sql) y [pruebas de procedimientos](src/pruebas_procedimientos.sql) son auxiliares y se ejecutan sentencia por sentencia, ya que algunas operaciones deben producir errores.
-
-
-
