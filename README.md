@@ -352,7 +352,7 @@ Ningún empleado puede ser contratado ni dado de alta como trabajador en el sist
 
 ---
 
-### 4.2. Mapa de historias de usuario (opcional)
+### 4.2. Mapa de historias de usuario 
 
 | Actividad (Épica) | Gestión de Catálogo (RG1) | Movimientos de Stock (RG2) | Alertas y Consultas (RG3) | Gestión de Usuarios (RG4) |
 | :--- | :--- | :--- | :--- | :--- |
@@ -362,7 +362,7 @@ Ningún empleado puede ser contratado ni dado de alta como trabajador en el sist
 
 ---
 
-### 4.3. Requisitos no funcionales (opcional)
+### 4.3. Requisitos no funcionales 
 
 **R.N.F. 01. Control de acceso y seguridad**
 Como empleado del supermercado
@@ -374,7 +374,7 @@ para garantizar que solo los empleados con permisos puedan dar de alta productos
 
 ### 5.1. Diagramas de clases UML
 
-<img width="1000" alt="Diagrama de clases UML" src="modeladoConceptualUltimo.jpg" />
+<img width="1000" alt="Diagrama de clases UML" src="modeladoConceptual.jpg" />
 
 Los datos específicos de los subtipos se completan con la información de requisitos: `Empleado` almacena salario y fecha de alta, y `Proveedor` almacena nombre de empresa y CIF.
 
