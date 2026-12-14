@@ -60,15 +60,11 @@ DELIMITER //
 CREATE PROCEDURE P_RegistrarVenta(
     IN  p_empleadoId  INT,
     IN  p_clienteId   INT,
-    IN  p_lineas      LONGTEXT,
+    IN  p_productoId  INT,
+    IN  p_cantidad    DECIMAL(6,3),
     OUT p_ventaId     INT
 )
 BEGIN
-    DECLARE v_indice      INT DEFAULT 0;
-    DECLARE v_numLineas   INT DEFAULT 0;
-    DECLARE v_productoId  INT;
-    DECLARE v_cantidad    DECIMAL(6,3);
-
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
         ROLLBACK;
@@ -77,34 +73,12 @@ BEGIN
 
     START TRANSACTION;
 
-    IF p_lineas IS NULL OR JSON_VALID(p_lineas) = 0 THEN
-        SIGNAL SQLSTATE '45000'
-            SET MESSAGE_TEXT = 'Las líneas de la venta deben recibirse como un JSON válido';
-    END IF;
-
-    SET v_numLineas = JSON_LENGTH(p_lineas);
-    IF v_numLineas IS NULL OR v_numLineas = 0 THEN
-        SIGNAL SQLSTATE '45000'
-            SET MESSAGE_TEXT = 'La venta debe contener al menos una línea';
-    END IF;
-
     INSERT INTO Ventas (empleadoId, clienteId)
     VALUES (p_empleadoId, p_clienteId);
     SET p_ventaId = LAST_INSERT_ID();
 
-    WHILE v_indice < v_numLineas DO
-        SET v_productoId = CAST(JSON_UNQUOTE(JSON_EXTRACT(
-            p_lineas, CONCAT('$[', v_indice, '].productoId')
-        )) AS UNSIGNED);
-        SET v_cantidad = CAST(JSON_UNQUOTE(JSON_EXTRACT(
-            p_lineas, CONCAT('$[', v_indice, '].cantidad')
-        )) AS DECIMAL(6,3));
-
-        INSERT INTO LineasVenta (cantidad, precioUnitario, ventaId, productoId)
-        VALUES (v_cantidad, 0, p_ventaId, v_productoId);
-
-        SET v_indice = v_indice + 1;
-    END WHILE;
+    INSERT INTO LineasVenta (cantidad, precioUnitario, ventaId, productoId)
+    VALUES (p_cantidad, 0, p_ventaId, p_productoId);
 
     COMMIT;
 END//
